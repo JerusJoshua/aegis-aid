@@ -1,0 +1,546 @@
+import type { EmergencyProtocol } from '../types/emergency';
+
+export const EMERGENCY_PROTOCOLS: EmergencyProtocol[] = [
+  {
+    id: 'cardiac_arrest',
+    title: 'Cardiac Arrest & Hands-Only CPR',
+    shortTitle: 'CPR / Cardiac',
+    severity: 'critical',
+    summary: 'For an unresponsive person who is not breathing normally or only gasping.',
+    emergencyNumberNote: 'Call 911 / local emergency number immediately and put your phone on speaker.',
+    estimatedPrepLabel: '6 steps · Continuous cycle',
+    illustrationUrl: '/src/assets/images/guide_cpr_technique_1798705640808.jpg',
+    redFlags: [
+      'Does not wake up when shaken or shouted at',
+      'No normal breathing (occasional gasps are not normal breathing)',
+      'Sudden collapse with no response',
+    ],
+    steps: [
+      {
+        id: 'cpr-1',
+        title: 'Check scene safety and call emergency services',
+        instruction: 'Scan quickly for traffic, electricity, or fire. Shout "Are you okay?" and tap their shoulders firmly. If unresponsive, immediately call 911 on speakerphone and send someone to bring an AED (defibrillator).',
+        whyItMatters: 'Brain injury begins within 4 minutes without blood flow. Emergency dispatchers stay on the line to coach you and deploy paramedics.',
+        warning: 'Never move a victim lying near live wires or unstable wreckage unless danger is imminent.',
+        checklist: [
+          'Scene checked for immediate hazards',
+          '911 called on speakerphone',
+          'Asked bystander to locate nearest AED',
+        ],
+      },
+      {
+        id: 'cpr-2',
+        title: 'Check breathing for no more than 10 seconds',
+        instruction: 'Place the person flat on their back on a firm surface. Look closely at their chest for regular rise and fall. Occasional noisy gasps (agonal breathing) mean the heart is failing — start CPR right away.',
+        whyItMatters: 'Delaying compressions to search for a pulse wastes critical seconds when oxygen is depleted.',
+        checklist: [
+          'Victim lying flat on a firm surface',
+          'Breathing checked (no more than 10 seconds)',
+        ],
+      },
+      {
+        id: 'cpr-3',
+        title: 'Position your hands in the center of the chest',
+        instruction: 'Kneel beside their chest. Place the heel of one hand firmly on the center of the breastbone (lower half of the sternum). Stack your second hand on top, interlock your fingers, and keep your elbows completely straight.',
+        whyItMatters: 'Locked arms let your upper body weight press down evenly and prevent rapid fatigue.',
+        warning: 'Do not place your hands over the lower tip of the ribs or stomach area.',
+        checklist: [
+          'Heel of palm centered on lower half of sternum',
+          'Shoulders positioned directly above hands',
+          'Elbows locked straight',
+        ],
+      },
+      {
+        id: 'cpr-4',
+        title: 'Push hard and fast at 100–120 compressions per minute',
+        instruction: 'Push straight down at least 2 inches (5 cm) deep, then let the chest recoil completely between pushes without lifting your hands off the skin. Follow the audio metronome below.',
+        whyItMatters: 'Full chest recoil allows the heart to refill with blood before the next compression pumps it to the brain.',
+        warning: 'Do not pause compressions for more than 10 seconds.',
+        hasMetronome: true,
+        checklist: [
+          'Compressing 2–2.4 inches (5–6 cm) deep',
+          'Allowing full chest recoil every beat',
+          'Following 110 BPM metronome rhythm',
+        ],
+      },
+      {
+        id: 'cpr-5',
+        title: 'Apply an AED as soon as one arrives',
+        instruction: 'Turn the AED on and follow its voice prompts immediately. Bare and dry the chest if wet, peel the electrode pads, and stick them exactly as pictured on the pads. Keep everyone clear while it analyzes and delivers a shock if advised.',
+        whyItMatters: 'Early defibrillation can restart a fatal heart rhythm and dramatically increases survival.',
+        warning: 'Do not touch the person while the AED says "analyzing" or "delivering shock."',
+        checklist: [
+          'Chest dry and clear of jewelry/patches',
+          'Pads placed firmly per diagram',
+          'Bystanders cleared during shock analysis',
+        ],
+      },
+      {
+        id: 'cpr-6',
+        title: 'Rotate rescuers and continue until EMS takes over',
+        instruction: 'If another bystander is present, switch who does compressions every 2 minutes during AED analysis to stay strong. Continue until paramedics take over or the person shows clear signs of waking and breathing normally.',
+        whyItMatters: 'Rescuer fatigue silently reduces compression depth within two minutes.',
+        checklist: [
+          'Switched compressor every 2 minutes if help available',
+          'Updated dispatcher with exact location details',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'severe_bleeding',
+    title: 'Severe Bleeding Control',
+    shortTitle: 'Severe Bleeding',
+    severity: 'critical',
+    summary: 'Rapid direct pressure and hemorrhage control for deep cuts or trauma wounds.',
+    emergencyNumberNote: 'Call 911 immediately for spurting blood, blood pooling on the ground, or soaked dressings.',
+    estimatedPrepLabel: '5 steps · Immediate action',
+    illustrationUrl: '/src/assets/images/guide_bleeding_control_1798705641008.jpg',
+    redFlags: [
+      'Blood spurting or pulsing rhythmically',
+      'Blood rapidly soaking through thick gauze or clothes',
+      'Victim feels dizzy, cold, clammy, pale, or confused (shock)',
+    ],
+    steps: [
+      {
+        id: 'bleed-1',
+        title: 'Call emergency services and expose the wound',
+        instruction: 'Put 911 on speakerphone immediately. If safe, wear disposable gloves. Cut or push away clothing so you can clearly see where the bleeding originates.',
+        whyItMatters: 'You cannot effectively stop heavy bleeding through thick layered clothing.',
+        checklist: [
+          'Emergency services called',
+          'Bleeding source clearly visible',
+        ],
+      },
+      {
+        id: 'bleed-2',
+        title: 'Apply firm, continuous direct pressure',
+        instruction: 'Place clean gauze, a trauma dressing, or the cleanest thick cloth available directly on the wound. Press straight down with both hands using steady, strong force.',
+        whyItMatters: 'Consistent pressure physically pinches blood vessels closed and allows clots to form.',
+        warning: 'If blood soaks through the cloth, NEVER remove it — stack fresh gauze directly on top and keep pressing harder.',
+        checklist: [
+          'Direct pressure applied with both hands',
+          'Original pad left in place without peeking',
+        ],
+      },
+      {
+        id: 'bleed-3',
+        title: 'Check for embedded objects before pressing down',
+        instruction: 'If glass, metal, or debris is visibly stuck in the wound, DO NOT pull it out. Press firmly around both sides of the object using bulky rolled gauze to stabilize it.',
+        whyItMatters: 'Embedded objects may be plugging a major vessel; pulling them triggers catastrophic bleeding.',
+        warning: 'Never attempt to remove impaled objects.',
+        checklist: [
+          'Confirmed no embedded object under pressure point',
+          'Stabilized around object if present',
+        ],
+      },
+      {
+        id: 'bleed-4',
+        title: 'Use a tourniquet if life-threatening limb bleeding continues',
+        instruction: 'If severe bleeding on an arm or leg does NOT stop with hard direct pressure, apply a commercial tourniquet 2–3 inches above the wound (never on a joint). Tighten until bleeding stops completely and note the exact time applied.',
+        whyItMatters: 'Uncontrolled arterial bleeding from a limb can be fatal within minutes.',
+        warning: 'Once applied, do NOT loosen or remove a tourniquet — write the time on the person or note it in this app for paramedics.',
+        checklist: [
+          'Applied 2–3 inches above wound if used',
+          'Exact application time recorded for EMS',
+        ],
+      },
+      {
+        id: 'bleed-5',
+        title: 'Prevent shock while waiting for paramedics',
+        instruction: 'Have the person lie flat and cover them with a blanket or jacket to preserve body heat. Do not give food or water. Reassure them calmly and watch their breathing closely.',
+        whyItMatters: 'Blood loss rapidly lowers body temperature and weakens clotting.',
+        checklist: [
+          'Victim lying flat and kept warm',
+          'No food or drink given',
+          'Monitoring breathing and alertness',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'choking',
+    title: 'Choking Rescue (Adult & Child Over 1)',
+    shortTitle: 'Choking',
+    severity: 'critical',
+    summary: 'Back blows and abdominal thrusts for someone who cannot cough, speak, or breathe.',
+    emergencyNumberNote: 'If the person cannot speak or cough, call 911 immediately while starting rescue maneuvers.',
+    estimatedPrepLabel: '5 steps · Airway rescue',
+    illustrationUrl: '/src/assets/images/guide_choking_rescue_1798705640877.jpg',
+    redFlags: [
+      'Clutching throat and unable to talk or cry out',
+      'Weak, silent, or ineffective coughing',
+      'Bluish lips, face, or fingernails',
+    ],
+    steps: [
+      {
+        id: 'choke-1',
+        title: 'Confirm severe airway blockage',
+        instruction: 'Ask clearly: "Are you choking?" If they can cough forcefully or speak, stay close and encourage them to keep coughing without hitting their back. If they CANNOT speak, cough, or breathe, intervene immediately.',
+        whyItMatters: 'A strong cough clears partial blockages more safely than external force.',
+        checklist: [
+          'Checked whether victim can speak or cough forcefully',
+          'Called 911 or asked bystander to call',
+        ],
+      },
+      {
+        id: 'choke-2',
+        title: 'Deliver 5 firm back blows between shoulder blades',
+        instruction: 'Stand slightly behind and to one side. Support their chest firmly with one hand and lean them forward at the waist. Deliver 5 sharp blows squarely between the shoulder blades with the heel of your other hand.',
+        whyItMatters: 'Leaning forward lets gravity help expel the object downward out of the mouth.',
+        checklist: [
+          'Victim leaning forward with chest supported',
+          '5 firm back blows delivered',
+        ],
+      },
+      {
+        id: 'choke-3',
+        title: 'Deliver 5 inward-and-upward abdominal thrusts',
+        instruction: 'Stand behind the person and wrap your arms around their waist. Make a fist with the thumb side just above the belly button (well below the ribcage). Grasp your fist with your other hand and thrust sharply inward and upward 5 times.',
+        whyItMatters: 'Sudden upward pressure forces residual air from the lungs up the windpipe to dislodge the object.',
+        warning: 'If the victim is visibly pregnant or very large, perform chest thrusts centered on the breastbone instead of abdominal thrusts.',
+        checklist: [
+          'Fist positioned above navel and below ribcage',
+          '5 inward-and-upward thrusts delivered',
+        ],
+      },
+      {
+        id: 'choke-4',
+        title: 'Alternate cycles until airway clears',
+        instruction: 'Keep alternating 5 back blows and 5 abdominal thrusts. Check if the object comes out after each set so you can stop immediately once they breathe.',
+        whyItMatters: 'Persistence dislodges deep obstructions when the first cycle only loosens them.',
+        checklist: [
+          'Repeating 5 back blows / 5 thrusts as needed',
+        ],
+      },
+      {
+        id: 'choke-5',
+        title: 'If they become unresponsive, start CPR',
+        instruction: 'Carefully lower them onto a firm floor, confirm 911 is active, and begin chest compressions. Each time you open the airway, look briefly inside the mouth and remove an object ONLY if you clearly see it.',
+        whyItMatters: 'Chest compressions both maintain circulation and can expel trapped objects.',
+        warning: 'Never sweep blindly inside the mouth with your finger — you can push the object deeper.',
+        checklist: [
+          'Switched to CPR if victim collapsed',
+          'Avoided blind finger sweeps',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'burns',
+    title: 'Burns & Scald Care',
+    shortTitle: 'Burns & Scalds',
+    severity: 'urgent',
+    summary: 'Immediate cooling and sterile protection for heat, flame, steam, or hot liquid burns.',
+    emergencyNumberNote: 'Call 911 if the burn covers a large area, involves face/airway/hands/genitals, or is electrical/chemical.',
+    estimatedPrepLabel: '5 steps · Cool for 20 min',
+    illustrationUrl: '/src/assets/images/guide_burn_care_1798705641886.jpg',
+    redFlags: [
+      'Charred, white, leathery, or painless deep burn skin',
+      'Burn larger than the palm of the victim’s hand',
+      'Face, airway, mouth burns, or difficulty breathing after smoke exposure',
+    ],
+    steps: [
+      {
+        id: 'burn-1',
+        title: 'Remove the heat source safely',
+        instruction: 'Move the person away from flames, steam, or hot surfaces. For electrical burns, cut power at the breaker before touching the person. Call 911 if severe.',
+        whyItMatters: 'Stopping ongoing heat transfer immediately limits deeper tissue damage.',
+        warning: 'Never touch someone still connected to an active electrical source.',
+        checklist: [
+          'Heat/power source removed or isolated',
+          'Checked for airway/smoke inhalation symptoms',
+        ],
+      },
+      {
+        id: 'burn-2',
+        title: 'Cool the burn under gentle running cool water for 20 minutes',
+        instruction: 'Hold the burned area under cool (not ice-cold) gentle flowing tap water for at least 20 continuous minutes. If running water is unavailable, use clean cool wet compresses refreshed frequently.',
+        whyItMatters: 'Deep skin layers stay hot and continue burning for minutes after contact stops.',
+        warning: 'Do NOT apply ice, ice water, butter, toothpaste, oil, or home remedies.',
+        durationSeconds: 1200,
+        checklist: [
+          'Running cool water continuously for 20 minutes',
+          'Kept rest of body warm to prevent hypothermia',
+        ],
+      },
+      {
+        id: 'burn-3',
+        title: 'Remove tight jewelry and non-stuck clothing',
+        instruction: 'Gently slip off rings, watches, belts, and loose clothing near the burn before swelling starts. If fabric is melted or stuck to the skin, leave it in place and cut around it.',
+        whyItMatters: 'Burned tissue swells rapidly and rings can cut off blood flow.',
+        warning: 'Never peel stuck clothing or pop blisters.',
+        checklist: [
+          'Rings, watches, and loose jewelry removed',
+          'Left stuck fabric untouched',
+        ],
+      },
+      {
+        id: 'burn-4',
+        title: 'Cover loosely with sterile non-stick dressing or cling film',
+        instruction: 'Lay clean plastic kitchen wrap loosely lengthwise over the burn (do not wrap tightly around a limb) or use a sterile non-adhesive burn dressing to shield exposed nerves from air and bacteria.',
+        whyItMatters: 'Keeping air off nerve endings dramatically eases pain while preventing infection.',
+        checklist: [
+          'Covered loosely without wrapping tightly',
+          'Blisters left intact',
+        ],
+      },
+      {
+        id: 'burn-5',
+        title: 'Monitor for shock and seek medical review',
+        instruction: 'Watch for rapid breathing, shivering, confusion, or dizziness. Keep the patient warm and calm until paramedics or urgent care doctors evaluate the depth of the burn.',
+        whyItMatters: 'Significant burns cause rapid fluid shifts inside the body.',
+        checklist: [
+          'Monitoring alertness and breathing',
+          'Ready to report time of burn and cause',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'road_trauma',
+    title: 'Road Accident & Multi-Trauma',
+    shortTitle: 'Road Accident',
+    severity: 'critical',
+    summary: 'Stabilize the crash scene, protect the spine, control bleeding, and guide EMS to GPS coordinates.',
+    emergencyNumberNote: 'Call 911 immediately and share the exact GPS coordinates and mile markers from this screen.',
+    estimatedPrepLabel: '5 steps · Scene & spine safety',
+    diagramType: 'trauma',
+    redFlags: [
+      'High-speed collision, ejection, or pedestrian impact',
+      'Neck/back pain, numbness, or inability to move limbs',
+      'Heavy external bleeding, chest pain, or declining alertness',
+    ],
+    steps: [
+      {
+        id: 'road-1',
+        title: 'Secure yourself and the crash perimeter',
+        instruction: 'Park safely off the road, turn on hazard lights, and keep a safe distance from oncoming traffic. Do not run across highway lanes. Call 911 immediately with exact GPS coordinates shown on the right.',
+        whyItMatters: 'Secondary collisions are a leading cause of rescuer fatalities.',
+        checklist: [
+          'Hazard lights on and scene safe to approach',
+          '911 called with GPS coordinates',
+        ],
+      },
+      {
+        id: 'road-2',
+        title: 'Do NOT move injured occupants unless life is threatened',
+        instruction: 'Turn off the vehicle ignition if accessible. Unless there is fire, rising water, or imminent traffic danger, leave victims seated where they are and keep their head and neck still.',
+        whyItMatters: 'Unexpected spinal fractures can cause permanent paralysis if the victim is pulled out carelessly.',
+        warning: 'Do NOT remove a motorcyclist’s helmet unless they are not breathing and you must perform CPR.',
+        checklist: [
+          'Vehicle ignition switched off if safe',
+          'Assessed for fire/fuel leak before deciding not to move',
+        ],
+      },
+      {
+        id: 'road-3',
+        title: 'Check responsiveness and breathing first',
+        instruction: 'Speak loudly and calmly. If someone is unresponsive and not breathing normally, carefully remove them onto a flat surface only if required to start CPR.',
+        whyItMatters: 'Airway and circulation emergencies take priority over potential fractures.',
+        checklist: [
+          'Counted all injured persons for EMS',
+          'Verified breathing status of each person',
+        ],
+      },
+      {
+        id: 'road-4',
+        title: 'Control severe bleeding and support the head',
+        instruction: 'Apply firm direct pressure to visible heavy bleeding using clean cloth or first-aid gauze. If safe, hold the head gently in line with the body without twisting or pulling.',
+        whyItMatters: 'Steady manual neck support keeps an injured spine aligned until paramedics place a collar.',
+        checklist: [
+          'Active bleeding controlled with steady pressure',
+          'Head/neck supported in neutral position',
+        ],
+      },
+      {
+        id: 'road-5',
+        title: 'Keep victims warm and prepare the handoff summary',
+        instruction: 'Cover awake victims lightly with jackets or blankets to prevent shock. Avoid giving food or drink in case surgery is needed. Record time of crash and any symptoms noted so paramedics have a clear timeline.',
+        whyItMatters: 'Clear accident mechanism details help trauma teams prepare the ER before arrival.',
+        checklist: [
+          'Kept victims warm and calm',
+          'Crash time, airbag status, and symptoms noted',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'unconscious_breathing',
+    title: 'Unconscious but Breathing (Recovery Position)',
+    shortTitle: 'Unconscious',
+    severity: 'urgent',
+    summary: 'Protect the airway of an unresponsive person who IS breathing normally.',
+    emergencyNumberNote: 'Call 911 immediately — unexplained unconsciousness is always a medical emergency.',
+    estimatedPrepLabel: '4 steps · Airway protection',
+    diagramType: 'recovery',
+    redFlags: [
+      'Breathing suddenly stops or becomes slow/gasping (switch to CPR immediately)',
+      'Suspected neck or spinal injury from a fall or crash',
+      'Known overdose, head trauma, or seizure',
+    ],
+    steps: [
+      {
+        id: 'rec-1',
+        title: 'Call 911 and check for normal breathing',
+        instruction: 'Confirm the person responds to neither voice nor shoulder tap. Tilt the head gently back and lift the chin to verify steady normal breathing for up to 10 seconds. Call 911 immediately.',
+        whyItMatters: 'If breathing stops or is only gasping, switch straight to the CPR protocol.',
+        checklist: [
+          '911 called on speakerphone',
+          'Confirmed normal steady breathing',
+        ],
+      },
+      {
+        id: 'rec-2',
+        title: 'Skip rolling if spinal injury is suspected',
+        instruction: 'If the person fell from a height or was in a vehicle crash, do NOT roll them onto their side unless they are vomiting or choking on fluids. Otherwise gently keep their head aligned and monitor breathing.',
+        whyItMatters: 'Rotating an injured spine unnecessarily can worsen nerve damage.',
+        warning: 'Never leave an unconscious person unattended.',
+        checklist: [
+          'Checked whether trauma/spinal injury is likely',
+        ],
+      },
+      {
+        id: 'rec-3',
+        title: 'Place gently in the lateral recovery position',
+        instruction: 'Extend the arm nearest you at a right angle. Bring the far arm across the chest and hold the back of their hand against their near cheek. Bend the far knee up and gently roll them onto their side toward you.',
+        whyItMatters: 'Side positioning keeps the tongue forward and allows fluids or vomit to drain safely out of the mouth.',
+        checklist: [
+          'Far hand tucked beneath near cheek',
+          'Top knee bent forward for stability',
+          'Head tilted slightly back to keep airway open',
+        ],
+      },
+      {
+        id: 'rec-4',
+        title: 'Monitor breathing continuously every minute',
+        instruction: 'Keep them warm with a jacket or blanket and watch their chest closely every minute. If breathing stops at any point, roll them onto their back and start CPR immediately.',
+        whyItMatters: 'Unconscious patients can stop breathing suddenly before paramedics arrive.',
+        checklist: [
+          'Airway clear and chest rising steadily',
+          'Kept warm while waiting for EMS',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'fracture',
+    title: 'Suspected Fracture & Sprain Immobilization',
+    shortTitle: 'Fracture',
+    severity: 'urgent',
+    summary: 'Immobilize suspected broken bones without straightening them and prevent shock.',
+    emergencyNumberNote: 'Call 911 for open fractures (bone visible), head/neck/pelvis injury, or loss of circulation (numb/blue limb).',
+    estimatedPrepLabel: '4 steps · Immobilize safely',
+    diagramType: 'fracture',
+    redFlags: [
+      'Bone protruding through skin (open fracture)',
+      'Fingers or toes below injury are cold, pale, blue, or numb',
+      'Suspected neck, back, hip, or thigh bone fracture',
+    ],
+    steps: [
+      {
+        id: 'frac-1',
+        title: 'Keep the injured area completely still',
+        instruction: 'Tell the person not to move the injured limb. Support the limb gently with your hands above and below the injury site until help or padding is ready.',
+        whyItMatters: 'Movement pushes sharp bone edges against nearby blood vessels and nerves.',
+        warning: 'NEVER attempt to straighten, push back, or "pop" a bent or protruding bone into place.',
+        checklist: [
+          'Injured area kept completely still',
+          'Checked fingers/toes below injury for warmth and color',
+        ],
+      },
+      {
+        id: 'frac-2',
+        title: 'Cover any open wound lightly without pressing on bone',
+        instruction: 'If skin is broken near the fracture, cover gently with sterile gauze around the edges without applying heavy direct pressure onto protruding bone.',
+        whyItMatters: 'Protects exposed bone from severe deep infection.',
+        checklist: [
+          'Open wound covered loosely if present',
+        ],
+      },
+      {
+        id: 'frac-3',
+        title: 'Pad and immobilize in the exact position found',
+        instruction: 'Use rolled towels, folded jackets, or padded splints placed along both sides of the limb. Secure gently above and below the fracture — never directly over the break itself.',
+        whyItMatters: 'Supporting the joints above and below stops bone ends from shifting during movement.',
+        checklist: [
+          'Padded support placed in position found',
+          'Tied snugly but not cutting off circulation',
+        ],
+      },
+      {
+        id: 'frac-4',
+        title: 'Apply cold pack wrapped in cloth and watch circulation',
+        instruction: 'Apply a wrapped ice pack for 15–20 minutes to reduce swelling if skin is intact. Recheck fingers or toes every 10 minutes to make sure they remain warm and pink.',
+        whyItMatters: 'Swelling can tighten splints quickly and restrict blood flow.',
+        checklist: [
+          'Cold pack wrapped in cloth (not directly on skin)',
+          'Monitoring warmth and sensation below injury',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'anaphylaxis',
+    title: 'Severe Allergic Reaction (Anaphylaxis)',
+    shortTitle: 'Allergy / EpiPen',
+    severity: 'critical',
+    summary: 'Immediate epinephrine auto-injector use and airway support for severe allergic reactions.',
+    emergencyNumberNote: 'Call 911 immediately — even after using an epinephrine pen, symptoms can rebound fatally.',
+    estimatedPrepLabel: '4 steps · Urgent epinephrine',
+    diagramType: 'anaphylaxis',
+    redFlags: [
+      'Swelling of lips, tongue, throat, or face',
+      'Wheezing, hoarse voice, or trouble swallowing/breathing',
+      'Widespread hives combined with dizziness, vomiting, or fainting',
+    ],
+    steps: [
+      {
+        id: 'ana-1',
+        title: 'Call 911 and ask for an epinephrine auto-injector',
+        instruction: 'Call 911 immediately on speakerphone. Ask the person or bystanders for their epinephrine auto-injector (EpiPen or similar) right away.',
+        whyItMatters: 'Antihistamines are too slow to stop anaphylactic airway swelling or blood pressure collapse.',
+        checklist: [
+          '911 called immediately',
+          'Epinephrine auto-injector retrieved if available',
+        ],
+      },
+      {
+        id: 'ana-2',
+        title: 'Inject epinephrine firmly into the outer mid-thigh',
+        instruction: 'Remove the safety cap. Press the orange/injection tip firmly straight against the outer side of the mid-thigh (safe through light clothing) until it clicks. Hold firmly in place for the time printed on the device (3–10 seconds).',
+        whyItMatters: 'Epinephrine rapidly opens narrowed airways and stabilizes crashing blood pressure.',
+        warning: 'Never place your thumb over either end of the auto-injector.',
+        checklist: [
+          'Safety cap removed',
+          'Injected firmly into outer mid-thigh',
+          'Recorded exact time of injection for EMS',
+        ],
+      },
+      {
+        id: 'ana-3',
+        title: 'Position safely based on breathing comfort',
+        instruction: 'If breathing is difficult, let them sit upright leaning slightly forward. If they feel dizzy, pale, or faint, lay them flat on their back and keep them calm.',
+        whyItMatters: 'Never force someone having severe dizziness to stand or walk.',
+        checklist: [
+          'Positioned comfortably for breathing / circulation',
+          'Kept calm and still',
+        ],
+      },
+      {
+        id: 'ana-4',
+        title: 'Prepare a second dose if symptoms persist after 5–15 minutes',
+        instruction: 'Keep the used injector to hand to paramedics. If breathing does not improve within 5–15 minutes and a second auto-injector is available, administer it in the opposite thigh. Start CPR if breathing stops.',
+        whyItMatters: 'Severe reactions often require a second epinephrine dose before EMS arrives.',
+        checklist: [
+          'Saved used injector for arriving medics',
+          'Monitoring breathing closely for return of symptoms',
+        ],
+      },
+    ],
+  },
+];
+
+export function getProtocolById(id: string | undefined): EmergencyProtocol {
+  return EMERGENCY_PROTOCOLS.find((p) => p.id === id) ?? EMERGENCY_PROTOCOLS[0];
+}
