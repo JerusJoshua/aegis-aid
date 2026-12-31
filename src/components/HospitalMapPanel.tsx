@@ -17,8 +17,11 @@ import {
   AlertTriangle,
   Loader2,
   Radio,
+  HeartPulse,
+  Plus,
+  Trash2,
 } from 'lucide-react';
-import type { HospitalResult, UserLocation } from '../types/emergency';
+import type { HospitalResult, PinnedAed, UserLocation } from '../types/emergency';
 
 const MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 const ATTRIBUTION_ID = 'gmp_mcp_codeassist_v1_aistudio';
@@ -70,6 +73,18 @@ function formatEta(millis?: number): string {
 }
 
 interface HospitalMapPanelProps {
+  languageCode: string;
+  labels: {
+    hospitalsTitle: string;
+    signalHospital: string;
+    preparingSignal: string;
+    autoCompileLabel: string;
+    setAddress: string;
+    nearestHospital: string;
+    directions: string;
+    nearbyHospitals: string;
+    addressPlaceholder: string;
+  };
   location: UserLocation | null;
   locationLoading: boolean;
   locationError: string | null;
@@ -84,6 +99,10 @@ interface HospitalMapPanelProps {
   dispatchSending: boolean;
   autoSignalEnabled: boolean;
   onToggleAutoSignal: (val: boolean) => void;
+  pinnedAeds?: PinnedAed[];
+  onAddPinnedAed?: (aed: PinnedAed) => void;
+  onDeletePinnedAed?: (id: string) => void;
+  initialFinderMode?: 'hospitals' | 'aed';
   expanded?: boolean;
 }
 
@@ -126,13 +145,15 @@ export function HospitalMapPanel(props: HospitalMapPanelProps) {
   }
 
   return (
-    <APIProvider apiKey={MAPS_API_KEY} language="en" region="US">
+    <APIProvider apiKey={MAPS_API_KEY} language={props.languageCode}>
       <HospitalMapInner {...props} />
     </APIProvider>
   );
 }
 
 function HospitalMapInner({
+  languageCode,
+  labels,
   location,
   locationLoading,
   locationError,
@@ -147,8 +168,23 @@ function HospitalMapInner({
   dispatchSending,
   autoSignalEnabled,
   onToggleAutoSignal,
+  pinnedAeds = [],
+  onAddPinnedAed,
+  onDeletePinnedAed,
+  initialFinderMode = 'hospitals',
   expanded = false,
 }: HospitalMapPanelProps) {
+  const [finderMode, setFinderMode] = useState<'hospitals' | 'aed'>(initialFinderMode);
+  const [aedPlaces, setAedPlaces] = useState<HospitalResult[]>([]);
+  const [searchingAed, setSearchingAed] = useState(false);
+  const [aedError, setAedError] = useState<string | null>(null);
+  const [showPinForm, setShowPinForm] = useState(false);
+  const [pinLabel, setPinLabel] = useState('');
+  const [pinNote, setPinNote] = useState('');
+
+  useEffect(() => {
+    setFinderMode(initialFinderMode);
+  }, [initialFinderMode]);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchingHospitals, setSearchingHospitals] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
@@ -312,8 +348,7 @@ function HospitalMapInner({
         includedPrimaryTypes: ['hospital'],
         maxResultCount: 8,
         rankPreference: placesLib.SearchNearbyRankPreference.DISTANCE,
-        language: 'en-US',
-        region: 'us',
+        language: languageCode,
         internalUsageAttributionIds: [ATTRIBUTION_ID],
       });
       inFlightSearchRef.current = { key: searchKey, promise: activePromise };
@@ -377,6 +412,88 @@ function HospitalMapInner({
     };
   }, [placesLib, searchKey, location?.lat, location?.lng, handlePickHospital]);
 
+  // Search nearby AED / emergency support sites using Places API (New) searchByText when toggled
+  const lastAedKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (finderMode !== 'aed' || !placesLib || !searchKey || !location) return;
+    if (lastAedKeyRef.current === searchKey) return;
+
+    let cancelled = false;
+    setSearchingAed(true);
+    setAedError(null);
+
+    placesLib.Place.searchByText({
+      textQuery: 'AED defibrillator fire station urgent care',
+      fields: ['id', 'displayName', 'location', 'formattedAddress', 'googleMapsURI'],
+      locationBias: {
+        center: { lat: location.lat, lng: location.lng },
+        radius: 8000,
+      },
+      maxResultCount: 8,
+      language: languageCode,
+      internalUsageAttributionIds: [ATTRIBUTION_ID],
+    })
+      .then(({ places }) => {
+        if (cancelled) return;
+        lastAedKeyRef.current = searchKey;
+        setSearchingAed(false);
+        const mapped: HospitalResult[] = (places ?? [])
+          .filter((p) => p.location && p.id)
+          .map((p) => {
+            const pLat = p.location!.lat();
+            const pLng = p.location!.lng();
+            return {
+              id: p.id,
+              name: p.displayName || 'AED / Emergency Support',
+              address: p.formattedAddress || 'Address unavailable',
+              lat: pLat,
+              lng: pLng,
+              distanceMeters: computeStraightDistanceMeters(
+                location.lat,
+                location.lng,
+                pLat,
+                pLng
+              ),
+              googleMapsUri: p.googleMapsURI || undefined,
+            };
+          })
+          .sort((a, b) => (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0));
+        setAedPlaces(mapped);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        lastAedKeyRef.current = searchKey;
+        setSearchingAed(false);
+        if (isQuotaError(err)) {
+          triggerQuotaBanner();
+          setAedError('Google Maps quota reached. Showing your saved local AED pins below.');
+        } else {
+          setAedError('Unable to fetch nearby public locations right now. Showing saved local AED pins.');
+        }
+        console.error('searchByText AED error:', err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [finderMode, placesLib, searchKey, location?.lat, location?.lng, languageCode]);
+
+  const handleSavePin = () => {
+    if (!pinLabel.trim() || !onAddPinnedAed) return;
+    onAddPinnedAed({
+      id: `aed-${Date.now()}`,
+      label: pinLabel.trim(),
+      accessNote: pinNote.trim(),
+      lat: location?.lat,
+      lng: location?.lng,
+      address: location?.address,
+      createdAt: new Date().toISOString(),
+    });
+    setPinLabel('');
+    setPinNote('');
+    setShowPinForm(false);
+  };
+
   const mapCenter = location
     ? { lat: location.lat, lng: location.lng }
     : { lat: 37.7749, lng: -122.4194 };
@@ -392,16 +509,16 @@ function HospitalMapInner({
             </div>
             <div>
               <h2 className="text-sm font-semibold text-slate-900">
-                Live Location &amp; Nearest Hospitals
+                {labels.hospitalsTitle}
               </h2>
               <p className="text-xs text-slate-500">
                 {location
-                  ? `${location.source === 'gps' ? 'GPS active' : 'Selected location'}${
+                  ? `${location.source === 'gps' ? 'GPS' : 'Manual'}${
                       location.accuracyMeters ? ` · ±${Math.round(location.accuracyMeters)}m` : ''
                     }`
                   : locationLoading
-                  ? 'Acquiring GPS coordinates...'
-                  : 'Waiting for location access'}
+                  ? 'GPS...'
+                  : 'Waiting for GPS'}
               </p>
             </div>
           </div>
@@ -411,10 +528,10 @@ function HospitalMapInner({
               type="button"
               onClick={() => setShowAddressSearch((s) => !s)}
               className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              aria-label="Enter location manually"
+              aria-label={labels.setAddress}
             >
               <Search className="h-3.5 w-3.5" />
-              <span>Set Address</span>
+              <span>{labels.setAddress}</span>
             </button>
             <button
               type="button"
@@ -455,7 +572,7 @@ function HospitalMapInner({
               type="text"
               value={addressQuery}
               onChange={(e) => setAddressQuery(e.target.value)}
-              placeholder="Search street address, landmark, or city..."
+              placeholder={labels.addressPlaceholder}
               className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-500 focus:outline-none"
             />
             {searchingAddress && (
@@ -478,6 +595,33 @@ function HospitalMapInner({
             )}
           </div>
         )}
+
+        {/* Finder Mode Toggle: Hospitals vs AED & Emergency Support */}
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+          <button
+            type="button"
+            onClick={() => setFinderMode('hospitals')}
+            className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+              finderMode === 'hospitals'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Hospitals
+          </button>
+          <button
+            type="button"
+            onClick={() => setFinderMode('aed')}
+            className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              finderMode === 'aed'
+                ? 'bg-white text-emerald-800 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <HeartPulse className="h-3.5 w-3.5" />
+            <span>AED &amp; Support</span>
+          </button>
+        </div>
       </div>
 
       {/* Explicit-height Map viewport (CF2) */}
@@ -499,26 +643,47 @@ function HospitalMapInner({
             </AdvancedMarker>
           )}
 
-          {hospitals.map((h) => {
-            const isSelected = selectedHospital?.id === h.id;
-            return (
-              <AdvancedMarker
-                key={h.id}
-                position={{ lat: h.lat, lng: h.lng }}
-                title={h.name}
-                onClick={() => handlePickHospital(h)}
-              >
-                <Pin
-                  background={isSelected ? '#DC2626' : '#FFFFFF'}
-                  glyphColor={isSelected ? '#FFFFFF' : '#DC2626'}
-                  borderColor="#DC2626"
-                  scale={isSelected ? 1.15 : 0.95}
-                />
-              </AdvancedMarker>
-            );
-          })}
+          {finderMode === 'hospitals' &&
+            hospitals.map((h) => {
+              const isSelected = selectedHospital?.id === h.id;
+              return (
+                <AdvancedMarker
+                  key={h.id}
+                  position={{ lat: h.lat, lng: h.lng }}
+                  title={h.name}
+                  onClick={() => handlePickHospital(h)}
+                >
+                  <Pin
+                    background={isSelected ? '#DC2626' : '#FFFFFF'}
+                    glyphColor={isSelected ? '#FFFFFF' : '#DC2626'}
+                    borderColor="#DC2626"
+                    scale={isSelected ? 1.15 : 0.95}
+                  />
+                </AdvancedMarker>
+              );
+            })}
 
-          {location && selectedHospital && (
+          {finderMode === 'aed' &&
+            aedPlaces.map((a) => (
+              <AdvancedMarker key={a.id} position={{ lat: a.lat, lng: a.lng }} title={a.name}>
+                <Pin background="#047857" glyphColor="#FFFFFF" borderColor="#FFFFFF" scale={0.95} />
+              </AdvancedMarker>
+            ))}
+
+          {finderMode === 'aed' &&
+            pinnedAeds
+              .filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number')
+              .map((p) => (
+                <AdvancedMarker
+                  key={p.id}
+                  position={{ lat: p.lat!, lng: p.lng! }}
+                  title={`Saved AED: ${p.label}`}
+                >
+                  <Pin background="#0F172A" glyphColor="#34D399" borderColor="#34D399" scale={1.05} />
+                </AdvancedMarker>
+              ))}
+
+          {finderMode === 'hospitals' && location && selectedHospital && (
             <HospitalRouteLayer
               origin={location}
               destination={selectedHospital}
@@ -555,7 +720,7 @@ function HospitalMapInner({
           <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-red-700">Nearest Selected Hospital</p>
+                <p className="text-[11px] font-semibold text-red-700">{labels.nearestHospital}</p>
                 <h3 className="truncate text-sm font-bold text-slate-900">
                   {selectedHospital.name}
                 </h3>
@@ -576,7 +741,7 @@ function HospitalMapInner({
               {routeLoading && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span>Updating route…</span>
+                  <span>Updating…</span>
                 </>
               )}
             </div>
@@ -605,7 +770,7 @@ function HospitalMapInner({
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
               >
                 <Navigation className="h-3.5 w-3.5" />
-                <span>Directions</span>
+                <span>{labels.directions}</span>
                 <ExternalLink className="h-3 w-3 text-slate-400" />
               </a>
             </div>
@@ -618,7 +783,7 @@ function HospitalMapInner({
             type="button"
             onClick={onSignalHospital}
             disabled={!location || dispatchSending}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {dispatchSending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -626,14 +791,12 @@ function HospitalMapInner({
               <Radio className="h-4 w-4" />
             )}
             <span>
-              {dispatchSending
-                ? 'Preparing Emergency Signal...'
-                : 'Signal Nearest Hospital & Share Location'}
+              {dispatchSending ? labels.preparingSignal : labels.signalHospital}
             </span>
           </button>
 
           <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-600">
-            <span>Auto-compile dispatch packet when emergency starts</span>
+            <span>{labels.autoCompileLabel}</span>
             <input
               type="checkbox"
               checked={autoSignalEnabled}
@@ -643,40 +806,172 @@ function HospitalMapInner({
           </label>
         </div>
 
-        {/* Hospital list */}
-        {hospitals.length > 0 && (
-          <div className="border-t border-slate-100 pt-4">
-            <p className="mb-2 text-xs font-semibold text-slate-700">
-              Nearby Hospitals ({hospitals.length})
-            </p>
-            <ul className={`divide-y divide-slate-100 ${expanded ? '' : 'max-h-48 overflow-y-auto'}`}>
-              {hospitals.map((h) => {
-                const isSelected = selectedHospital?.id === h.id;
-                return (
-                  <li key={h.id}>
-                    <button
-                      type="button"
-                      onClick={() => handlePickHospital(h)}
-                      className={`flex w-full items-start justify-between gap-3 py-2.5 text-left transition-colors ${
-                        isSelected ? 'bg-red-50/60 px-2 rounded-lg' : 'hover:bg-slate-50 px-2 rounded-lg'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-slate-900">{h.name}</p>
-                        <p className="truncate text-[11px] text-slate-500">{h.address}</p>
-                      </div>
-                      <div className="shrink-0 text-right font-mono text-[11px] text-slate-600 tabular-nums">
-                        <p>{formatDistance(h.distanceMeters)}</p>
-                        {h.durationMillis && (
-                          <p className="text-slate-400">{Math.max(1, Math.round(h.durationMillis / 60000))}m</p>
-                        )}
-                      </div>
-                    </button>
+        {/* Hospital or AED list */}
+        {finderMode === 'aed' ? (
+          <div className="space-y-4 border-t border-slate-100 pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-slate-900">
+                Saved Local AEDs ({pinnedAeds.length})
+              </p>
+              {onAddPinnedAed && (
+                <button
+                  type="button"
+                  onClick={() => setShowPinForm((v) => !v)}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Pin AED Here</span>
+                </button>
+              )}
+            </div>
+
+            {showPinForm && (
+              <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+                <input
+                  type="text"
+                  value={pinLabel}
+                  onChange={(e) => setPinLabel(e.target.value)}
+                  placeholder="Label (e.g., Lobby elevator wall, Gym desk)"
+                  className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900"
+                />
+                <input
+                  type="text"
+                  value={pinNote}
+                  onChange={(e) => setPinNote(e.target.value)}
+                  placeholder="Access note (e.g., Code 1234, open 24/7)"
+                  className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900"
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPinForm(false)}
+                    className="min-h-[34px] rounded-lg px-3 text-xs font-semibold text-slate-600 hover:bg-white"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSavePin}
+                    className="min-h-[34px] rounded-lg bg-emerald-700 px-3 text-xs font-bold text-white hover:bg-emerald-800"
+                  >
+                    Save Offline Pin
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {pinnedAeds.length === 0 ? (
+              <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                No household or workplace AEDs saved yet. Pin known units so they remain visible with zero internet.
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {pinnedAeds.map((p) => (
+                  <li key={p.id} className="flex items-start justify-between gap-2 px-3 py-2.5 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900">{p.label}</p>
+                      {p.accessNote && <p className="text-slate-600">{p.accessNote}</p>}
+                      {p.address && <p className="truncate text-[11px] text-slate-400">{p.address}</p>}
+                    </div>
+                    {onDeletePinnedAed && (
+                      <button
+                        type="button"
+                        onClick={() => onDeletePinnedAed(p.id)}
+                        aria-label="Remove pinned AED"
+                        className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </li>
-                );
-              })}
-            </ul>
+                ))}
+              </ul>
+            )}
+
+            <div className="space-y-2 border-t border-slate-100 pt-3">
+              <p className="text-xs font-semibold text-slate-700">
+                Nearby AEDs &amp; Emergency Support
+              </p>
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                Public AED availability varies by venue—this lookup shows indexed defibrillators, fire stations, and urgent care sites. Always confirm physical access.
+              </p>
+              {searchingAed && (
+                <div className="flex items-center gap-2 text-xs text-slate-600">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Searching nearby sites...</span>
+                </div>
+              )}
+              {aedError && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  {aedError}
+                </p>
+              )}
+              {aedPlaces.length > 0 && (
+                <ul className={`divide-y divide-slate-100 ${expanded ? '' : 'max-h-44 overflow-y-auto'}`}>
+                  {aedPlaces.map((a) => (
+                    <li key={a.id} className="flex items-start justify-between gap-2 py-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-slate-900">{a.name}</p>
+                        <p className="truncate text-[11px] text-slate-500">{a.address}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="font-mono text-[11px] text-slate-600 tabular-nums">
+                          {formatDistance(a.distanceMeters)}
+                        </span>
+                        <a
+                          href={
+                            a.googleMapsUri ||
+                            `https://www.google.com/maps/dir/?api=1&destination=${a.lat},${a.lng}`
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-md border border-slate-200 p-1 text-slate-600 hover:bg-slate-50"
+                          aria-label={`Directions to ${a.name}`}
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
+        ) : (
+          hospitals.length > 0 && (
+            <div className="border-t border-slate-100 pt-4">
+              <p className="mb-2 text-xs font-semibold text-slate-700">
+                {labels.nearbyHospitals} ({hospitals.length})
+              </p>
+              <ul className={`divide-y divide-slate-100 ${expanded ? '' : 'max-h-48 overflow-y-auto'}`}>
+                {hospitals.map((h) => {
+                  const isSelected = selectedHospital?.id === h.id;
+                  return (
+                    <li key={h.id}>
+                      <button
+                        type="button"
+                        onClick={() => handlePickHospital(h)}
+                        className={`flex w-full items-start justify-between gap-3 py-2.5 text-left transition-colors ${
+                          isSelected ? 'bg-red-50/60 px-2 rounded-lg' : 'hover:bg-slate-50 px-2 rounded-lg'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold text-slate-900">{h.name}</p>
+                          <p className="truncate text-[11px] text-slate-500">{h.address}</p>
+                        </div>
+                        <div className="shrink-0 text-right font-mono text-[11px] text-slate-600 tabular-nums">
+                          <p>{formatDistance(h.distanceMeters)}</p>
+                          {h.durationMillis && (
+                            <p className="text-slate-400">{Math.max(1, Math.round(h.durationMillis / 60000))}m</p>
+                          )}
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )
         )}
       </div>
     </section>

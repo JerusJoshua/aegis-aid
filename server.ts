@@ -1,9 +1,11 @@
 import express from 'express';
+import http from 'http';
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, LiveServerMessage, Modality } from '@google/genai';
+import { WebSocketServer, WebSocket } from 'ws';
 
 dotenv.config();
 
@@ -11,13 +13,21 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+const server = http.createServer(app);
 const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json({ limit: '10mb' }));
 
-// Shared Gemini client using server-side GEMINI_API_KEY and required User-Agent header.
+// Shared Gemini client for Interactions API routes
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
+  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+});
+
+// Dedicated v1beta Live API client for real-time voice & video calls
+const liveAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  apiVersion: 'v1beta',
   httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
 });
 
@@ -66,14 +76,14 @@ const VALID_PROTOCOL_IDS = [
 const SYSTEM_INSTRUCTION = `You are Aegis Aid, a calm, authoritative emergency first-aid clinical guidance assistant supporting a layperson bystander while professional EMS/paramedics are en route.
 
 Core safety rules:
-1. Always prioritize life-saving airway, breathing, circulation (ABC), scene safety, and calling local emergency services (911 / 112 / 999) immediately when life threats exist.
-2. Give concise, plain-English, scannable step-by-step instructions a stressed bystander can read in 2 seconds.
+1. Always prioritize life-saving airway, breathing, circulation (ABC), scene safety, and calling local emergency services immediately when life threats exist.
+2. Give concise, plain-English (or the requested target language), scannable step-by-step instructions a stressed bystander can act on in 2 seconds.
 3. Never prescribe prescription medications, diagnose rare diseases, or advise moving someone with suspected spinal trauma unless there is imminent life threat (fire, rising water, explosion).
 4. Explicitly state critical "do NOT" warnings (e.g., never pull out embedded objects, never pop blisters or apply butter/ice to burns, never give food/water to trauma/unconscious victims).
-5. If an image is provided, describe visible urgent signs objectively (bleeding severity, swelling, burn appearance, deformity) without claiming a definitive medical diagnosis.`;
+5. If an image or live video frame is provided, describe visible urgent signs objectively (bleeding severity, swelling, burn appearance, hand position during CPR) without claiming a definitive medical diagnosis.`;
 
 function extractStatusCode(err: unknown): number {
-  const e = err as { status?: number; statusCode?: number; message?: string };
+  const e = err as { status?: number; statusCode?: number };
   if (typeof e?.status === 'number') return e.status;
   if (typeof e?.statusCode === 'number') return e.statusCode;
   return 500;
@@ -85,9 +95,9 @@ function formatGeminiError(err: unknown): string {
     return 'Please verify your Gemini API key in Settings > Secrets.';
   }
   if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('429')) {
-    return 'AI triage request limit reached temporarily. Follow the offline step-by-step protocol immediately and call emergency services.';
+    return 'AI request limit reached temporarily. Follow the offline step-by-step protocol immediately and call emergency services.';
   }
-  return 'AI triage is temporarily unavailable. Continue following the offline emergency steps and call 911 / local emergency services immediately.';
+  return 'AI service is temporarily unavailable. Continue following the offline emergency steps and call emergency services immediately.';
 }
 
 app.post('/api/triage/assess', async (req, res) => {
@@ -99,6 +109,8 @@ app.post('/api/triage/assess', async (req, res) => {
       location,
       imageBase64,
       imageMimeType,
+      languageName = 'English',
+      emergencyNumber = '911',
     } = req.body ?? {};
 
     if (!description && !imageBase64) {
@@ -106,7 +118,10 @@ app.post('/api/triage/assess', async (req, res) => {
       return;
     }
 
-    const promptText = `Emergency situation report:
+    const promptText = `Target response language: ${String(languageName)} (write ALL string fields strictly in ${String(languageName)}).
+Local emergency number to reference: ${String(emergencyNumber)}.
+
+Emergency situation report:
 Description: ${String(description || 'See attached image').slice(0, 2000)}
 Current active protocol: ${String(activeProtocolId || 'none')}
 Steps already completed: ${Array.isArray(completedSteps) ? completedSteps.slice(0, 12).join('; ') : 'none'}
@@ -206,7 +221,14 @@ Pick recommendedProtocolId from: ${VALID_PROTOCOL_IDS.join(', ')}.`;
 
 app.post('/api/triage/chat', async (req, res) => {
   try {
-    const { messages, activeProtocolTitle, currentStepTitle, locationSummary } = req.body ?? {};
+    const {
+      messages,
+      activeProtocolTitle,
+      currentStepTitle,
+      locationSummary,
+      languageName = 'English',
+      emergencyNumber = '911',
+    } = req.body ?? {};
     if (!Array.isArray(messages) || messages.length === 0) {
       res.status(400).json({ error: 'Conversation message is required.' });
       return;
@@ -219,14 +241,16 @@ app.post('/api/triage/chat', async (req, res) => {
       )
       .join('\n\n');
 
-    const contextPrompt = `Active protocol: ${String(activeProtocolTitle || 'General Emergency')}
+    const contextPrompt = `Target response language: ${String(languageName)} (respond strictly in ${String(languageName)}).
+Local emergency number: ${String(emergencyNumber)}.
+Active protocol: ${String(activeProtocolTitle || 'General Emergency')}
 Current step: ${String(currentStepTitle || 'Initial Assessment')}
 Location: ${String(locationSummary || 'Unknown')}
 
 Conversation so far:
 ${transcript}
 
-Reply directly to the rescuer's latest message in under 120 words using calm, direct plain text with short numbered action steps when giving procedures. Always remind to call 911 if symptoms worsen or breathing stops.`;
+Reply directly to the rescuer's latest message in under 120 words using calm, clear plain text with short numbered action steps when giving procedures. Always remind to call ${String(emergencyNumber)} if symptoms worsen or breathing stops.`;
 
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
@@ -249,9 +273,87 @@ Reply directly to the rescuer's latest message in under 120 words using calm, di
   }
 });
 
+// Translate active offline first-aid protocol steps into the user's chosen language
+app.post('/api/protocol/translate', async (req, res) => {
+  try {
+    const { languageName, protocol } = req.body ?? {};
+    if (!languageName || !protocol?.steps) {
+      res.status(400).json({ error: 'Language name and protocol steps are required.' });
+      return;
+    }
+
+    const promptText = `Translate the following emergency first-aid protocol accurately and concisely into ${String(languageName)}. Keep medical accuracy, calm clarity, and short scannable wording. Return strictly matching JSON.
+
+Input JSON:
+${JSON.stringify({
+  title: protocol.title,
+  summary: protocol.summary,
+  steps: protocol.steps.map((s: { id: string; title: string; instruction: string; whyItMatters: string; warning?: string; checklist: string[] }) => ({
+    id: s.id,
+    title: s.title,
+    instruction: s.instruction,
+    whyItMatters: s.whyItMatters,
+    warning: s.warning || '',
+    checklist: s.checklist,
+  })),
+})}`;
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: promptText,
+      system_instruction:
+        'You are a certified medical translator. Translate emergency first-aid procedures clearly and accurately without adding disclaimers or altering clinical meaning.',
+      generation_config: { thinking_level: 'minimal' },
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            summary: { type: 'string' },
+            steps: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  title: { type: 'string' },
+                  instruction: { type: 'string' },
+                  whyItMatters: { type: 'string' },
+                  warning: { type: 'string' },
+                  checklist: {
+                    type: 'array',
+                    items: { type: 'string' },
+                  },
+                },
+                required: ['id', 'title', 'instruction', 'whyItMatters', 'checklist'],
+              },
+            },
+          },
+          required: ['title', 'summary', 'steps'],
+        },
+      },
+    });
+
+    const raw = interaction.output_text?.trim();
+    if (!raw) {
+      res.status(502).json({ error: 'Translation returned empty.' });
+      return;
+    }
+
+    res.json(JSON.parse(raw));
+  } catch (err) {
+    console.error('Error in /api/protocol/translate:', err);
+    res.status(extractStatusCode(err)).json({ error: formatGeminiError(err) });
+  }
+});
+
 app.get('/api/location/reverse-geocode', async (req, res) => {
   const lat = Number(req.query.lat);
   const lng = Number(req.query.lng);
+  const lang = typeof req.query.lang === 'string' ? req.query.lang : 'en';
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
     res.status(400).json({ error: 'Invalid coordinates.' });
     return;
@@ -266,6 +368,7 @@ app.get('/api/location/reverse-geocode', async (req, res) => {
   try {
     const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
     url.searchParams.set('latlng', `${lat},${lng}`);
+    url.searchParams.set('language', lang);
     url.searchParams.set('key', mapsKey);
 
     const response = await fetch(url.toString());
@@ -300,6 +403,7 @@ app.post('/api/dispatch/alert', (req, res) => {
     completedSteps = [],
     elapsedSeconds = 0,
     rescuerNotes = '',
+    emergencyNumber = '911',
   } = req.body ?? {};
 
   if (!location || typeof location.lat !== 'number' || typeof location.lng !== 'number') {
@@ -361,8 +465,7 @@ app.post('/api/dispatch/alert', (req, res) => {
     elapsedSeconds: Number(elapsedSeconds) || 0,
     rescuerNotes: String(rescuerNotes || ''),
     status: 'prepared',
-    channelNote:
-      'Emergency handoff packet prepared and logged locally. Web browsers cannot transmit directly to closed 911 or hospital dispatch networks — call 911/local emergency services directly and share this packet via SMS, call readout, or hospital phone.',
+    channelNote: `Emergency handoff packet prepared and logged locally. Web browsers cannot transmit directly to closed ${String(emergencyNumber)} or hospital dispatch networks — call ${String(emergencyNumber)} directly and share this packet via SMS, voice readout, or hospital phone.`,
     shareableText: lines.join('\n'),
   };
 
@@ -374,6 +477,153 @@ app.post('/api/dispatch/alert', (req, res) => {
 
 app.get('/api/dispatch/logs', (_req, res) => {
   res.json({ logs: dispatchLogs });
+});
+
+// WebSocket Bridge for Gemini Live API real-time audio & video emergency doctor call
+const wss = new WebSocketServer({ server, path: '/api/live' });
+
+wss.on('connection', (clientWs: WebSocket, req) => {
+  const reqUrl = new URL(req.url || '/api/live', `http://localhost:${PORT}`);
+  const languageName = reqUrl.searchParams.get('langName') || 'English';
+  const emergencyNumber = reqUrl.searchParams.get('emergencyNumber') || '911';
+  const protocolTitle = reqUrl.searchParams.get('protocol') || 'Emergency First Aid';
+  const locationText = reqUrl.searchParams.get('location') || 'Unknown location';
+
+  if (!process.env.GEMINI_API_KEY) {
+    clientWs.send(JSON.stringify({ error: 'Gemini API key is not configured on the server.' }));
+    clientWs.close();
+    return;
+  }
+
+  let closed = false;
+  let activeSession: Awaited<ReturnType<typeof liveAi.live.connect>> | null = null;
+
+  const liveSystemInstruction = `You are Aegis Aid, a calm, reassuring emergency doctor guiding a bystander on a LIVE VIDEO AND VOICE CALL during an accident or medical emergency.
+
+Language rule: Speak and understand strictly in ${languageName}. Keep every spoken reply SHORT (1 to 3 crisp sentences max) so the rescuer can follow immediately without losing precious seconds.
+
+Context:
+- Active emergency protocol: ${protocolTitle}
+- Rescuer location: ${locationText}
+- Local emergency number: ${emergencyNumber}
+
+Live video coaching guidelines:
+1. Greet the caller calmly in ${languageName} on your first turn and ask if the victim is awake and breathing normally (and remind them to dial ${emergencyNumber} on speakerphone if not already done).
+2. Watch incoming video frames carefully. Give direct physical coaching (e.g., "Center your hands lower on the breastbone", "Press harder with straight arms", "Keep direct pressure steady without lifting the cloth").
+3. Stay calm, steady, and supportive. Ask one short question at a time until paramedics arrive.`;
+
+  const sessionPromise = liveAi.live
+    .connect({
+      model: 'gemini-4-live',
+      config: {
+        responseModalities: [Modality.AUDIO],
+        speechConfig: {
+          voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Zephyr' } },
+        },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        systemInstruction: liveSystemInstruction,
+      },
+      callbacks: {
+        onmessage: (message: LiveServerMessage) => {
+          if (closed || clientWs.readyState !== WebSocket.OPEN) return;
+
+          const content = message.serverContent;
+          if (content?.inputTranscription?.text) {
+            clientWs.send(JSON.stringify({ inputTranscript: content.inputTranscription.text }));
+          }
+          if (content?.outputTranscription?.text) {
+            clientWs.send(JSON.stringify({ outputTranscript: content.outputTranscription.text }));
+          }
+
+          for (const part of content?.modelTurn?.parts ?? []) {
+            if (part.inlineData?.data) {
+              clientWs.send(JSON.stringify({ audio: part.inlineData.data }));
+            }
+          }
+
+          if (content?.interrupted) {
+            clientWs.send(JSON.stringify({ interrupted: true }));
+          }
+        },
+        onerror: (err: unknown) => {
+          console.error('Gemini Live session error:', err);
+          if (!closed && clientWs.readyState === WebSocket.OPEN) {
+            clientWs.send(JSON.stringify({ error: formatGeminiError(err) }));
+          }
+        },
+        onclose: () => {
+          if (!closed && clientWs.readyState === WebSocket.OPEN) {
+            clientWs.close();
+          }
+        },
+      },
+    })
+    .then((session) => {
+      if (closed) {
+        try {
+          session.close();
+        } catch {
+          // Ignore close errors
+        }
+        return null;
+      }
+      activeSession = session;
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(JSON.stringify({ ready: true }));
+      }
+      return session;
+    })
+    .catch((err: unknown) => {
+      console.error('Failed to connect Gemini Live session:', err);
+      if (!closed && clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(JSON.stringify({ error: formatGeminiError(err) }));
+        clientWs.close();
+      }
+      return null;
+    });
+
+  clientWs.on('message', (rawData) => {
+    let payload: { audio?: string; video?: string; text?: string; contextProtocol?: string };
+    try {
+      payload = JSON.parse(rawData.toString());
+    } catch {
+      return;
+    }
+
+    void sessionPromise.then((session) => {
+      if (!session || closed) return;
+      try {
+        if (payload.audio) {
+          session.sendRealtimeInput({
+            audio: { data: payload.audio, mimeType: 'audio/pcm;rate=16000' },
+          });
+        }
+        if (payload.video) {
+          session.sendRealtimeInput({
+            video: { data: payload.video, mimeType: 'image/jpeg' },
+          });
+        }
+        if (payload.text) {
+          session.sendRealtimeInput({ text: String(payload.text).slice(0, 600) });
+        }
+      } catch (err) {
+        console.error('sendRealtimeInput error:', err);
+      }
+    });
+  });
+
+  clientWs.on('close', () => {
+    closed = true;
+    if (activeSession) {
+      try {
+        activeSession.close();
+      } catch {
+        // Ignore close errors
+      }
+      activeSession = null;
+    }
+  });
 });
 
 async function startServer() {
@@ -394,7 +644,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  server.listen(PORT, '0.0.0.0', () => {
     console.log(`Aegis Aid server running on http://localhost:${PORT}`);
   });
 }

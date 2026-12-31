@@ -80,6 +80,61 @@ export interface HospitalResult {
   openNow?: boolean;
 }
 
+export type TimelineEventCategory =
+  | 'protocol'
+  | 'action'
+  | 'intervention'
+  | 'ems'
+  | 'cpr'
+  | 'hospital'
+  | 'note';
+
+export interface TimelineEvent {
+  id: string;
+  timestamp: string;
+  elapsedSeconds: number;
+  category: TimelineEventCategory;
+  message: string;
+}
+
+export interface PostIncidentChecklistItem {
+  id: string;
+  checked: boolean;
+  checkedAt?: string;
+}
+
+export interface EmergencyContact {
+  name: string;
+  relation: string;
+  phone: string;
+}
+
+export interface MedicalIdProfile {
+  id: string;
+  fullName: string;
+  relationLabel: string;
+  birthYear?: string;
+  bloodType: string;
+  allergies: string;
+  conditions: string;
+  medications: string;
+  organDonor: boolean;
+  preferredHospital: string;
+  notes: string;
+  contacts: EmergencyContact[];
+  updatedAt: string;
+}
+
+export interface PinnedAed {
+  id: string;
+  label: string;
+  accessNote: string;
+  lat?: number;
+  lng?: number;
+  address?: string;
+  createdAt: string;
+}
+
 export interface DispatchPacket {
   id: string;
   createdAt: string;
@@ -101,4 +156,7 @@ export interface DispatchPacket {
   status: 'prepared' | 'logged';
   channelNote: string;
   shareableText: string;
+  timeline?: TimelineEvent[];
+  postChecklist?: Record<string, PostIncidentChecklistItem>;
 }
+
